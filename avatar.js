@@ -393,8 +393,6 @@ function buildFallbackCharacterMesh(settings = DEFAULT_PLAYER_SETTINGS) {
   return group;
 }
 
-  return group;
-}
 
 export function createAvatarModel(source, settings = DEFAULT_PLAYER_SETTINGS) {
   const sourceRoot = source?.isObject3D ? source : source?.scene;
