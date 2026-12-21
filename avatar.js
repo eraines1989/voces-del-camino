@@ -253,10 +253,45 @@ function tint(material, color) {
   if (material?.color?.isColor) material.color.set(color);
 }
 
+function buildFallbackCharacterMesh(settings = DEFAULT_PLAYER_SETTINGS) {
+  const normalized = normalizeSettings(settings);
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: normalized.skinTone, roughness: 0.75 });
+  const topMat = new THREE.MeshStandardMaterial({ color: normalized.outfitColor, roughness: 0.8 });
+  const bottomMat = new THREE.MeshStandardMaterial({ color: '#394658', roughness: 0.85 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: normalized.hairColor, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.68, 12), topMat);
+  body.position.y = 0.96;
+  body.castShadow = true;
+  group.add(body);
+
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.62, 12), bottomMat);
+  legs.position.y = 0.31;
+  legs.castShadow = true;
+  group.add(legs);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), skinMat);
+  head.position.y = 1.52;
+  head.castShadow = true;
+  group.add(head);
+
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hair.position.y = 1.55;
+  group.add(hair);
+
+  if (normalized.hairStyle === 'long') {
+    const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.14), hairMat);
+    backHair.position.set(0, 1.38, -0.15);
+    group.add(backHair);
+  }
+
+  return group;
+}
+
 export function createAvatarModel(source, settings = DEFAULT_PLAYER_SETTINGS) {
   const sourceRoot = source?.isObject3D ? source : source?.scene;
-  if (!sourceRoot?.isObject3D) throw new Error('El modelo villager.glb no contiene una escena 3D válida.');
-  const root = cloneSkeleton(sourceRoot);
+  const root = sourceRoot?.isObject3D ? cloneSkeleton(sourceRoot) : buildFallbackCharacterMesh(settings);
   root.name = 'Avatar personalizado';
   cloneMaterials(root);
   root.userData.avatarCustomization = collectParts(root);
