@@ -1457,7 +1457,7 @@ function selectSpanishTtsVoice(gender, identity, voices) {
     return voice;
 }
 
-function speakNpcSpanishLocally(phrase, npc, gender, identity, onError = null, onStart = null, requireMatchingGender = false) {
+function speakNpcSpanishLocally(phrase, npc, gender, identity, onError = null, onStart = null) {
     const synth = window.speechSynthesis;
     const Utterance = window.SpeechSynthesisUtterance;
     if (!synth || typeof Utterance !== 'function') return false;
@@ -1465,17 +1465,18 @@ function speakNpcSpanishLocally(phrase, npc, gender, identity, onError = null, o
     const isChild = preset.voiceAge === 'child' || npc?.quest?.voiceAge === 'child';
     const isElder = preset.voiceAge === 'elder' || npc?.quest?.voiceAge === 'elder';
     const voices = synth.getVoices();
-    const voice = selectSpanishTtsVoice(gender, identity, voices);
-    if (requireMatchingGender && (!voice || voiceGenderFromName(voice) !== gender)) return false;
+    const voice = selectSpanishTtsVoice(gender, identity, voices)
+        || voices.find(v => v.lang?.toLowerCase().startsWith('es'))
+        || null;
     const hasGenderVoice = Boolean(voice && voiceGenderFromName(voice) === gender);
     const profileOffset = ((voiceProfileIndex(identity) * 17 + 5) % 53) - 26;
-    const genderPitch = hasGenderVoice ? 1 : gender === 'female' ? 1.1 : 0.9;
-    const agePitch = isChild ? 0.08 : isElder && gender === 'female' ? -0.04 : 0;
+    const genderPitch = hasGenderVoice ? (gender === 'female' ? 1.04 : 0.94) : (gender === 'female' ? 1.18 : 0.84);
+    const agePitch = isChild ? 0.34 : isElder && gender === 'female' ? -0.06 : 0;
     const utterance = new Utterance(phrase);
     utterance.lang = voice?.lang || 'es-ES';
     if (voice) utterance.voice = voice;
-    utterance.pitch = THREE.MathUtils.clamp(genderPitch + agePitch + profileOffset * 0.001, 0.78, 1.22);
-    utterance.rate = THREE.MathUtils.clamp(isElder ? 0.91 : isChild ? 0.99 : 0.96, 0.82, 1.05);
+    utterance.pitch = THREE.MathUtils.clamp(genderPitch + agePitch + profileOffset * 0.0015, 0.72, 1.5);
+    utterance.rate = THREE.MathUtils.clamp(isElder ? 0.9 : isChild ? 1.04 : 0.96, 0.8, 1.1);
     if (typeof onError === 'function') utterance.onerror = onError;
     if (typeof onStart === 'function') utterance.onstart = onStart;
     try {
@@ -1488,6 +1489,85 @@ function speakNpcSpanishLocally(phrase, npc, gender, identity, onError = null, o
         return false;
     }
 }
+
+function playNpcAudio(audio, requestId, onFailure, timeoutMs = 3500) {
+    if (requestId !== npcSpeechRequestId) return;
+    window.clearTimeout(activeNpcFallbackTimer);
+    if (activeNpcAudio && activeNpcAudio !== audio) {
+        activeNpcAudio.pause();
+        activeNpcAudio.currentTime = 0;
+    }
+    window.speechSynthesis?.cancel();
+    activeNpcAudio = audio;
+    audio.volume = 0.96;
+    let failed = false;
+    const fail = () => {
+        if (failed || requestId !== npcSpeechRequestId || activeNpcAudio !== audio) return;
+        failed = true;
+        window.clearTimeout(activeNpcFallbackTimer);
+        activeNpcFallbackTimer = 0;
+        audio.onerror = null;
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.pause();
+        activeNpcAudio = null;
+        onFailure?.();
+    };
+    audio.onerror = fail;
+    audio.onplaying = () => {
+        if (requestId !== npcSpeechRequestId || activeNpcAudio !== audio) return;
+        window.clearTimeout(activeNpcFallbackTimer);
+        activeNpcFallbackTimer = 0;
+    };
+    audio.onended = () => {
+        window.clearTimeout(activeNpcFallbackTimer);
+        activeNpcFallbackTimer = 0;
+        audio.onerror = null;
+        if (activeNpcAudio === audio) activeNpcAudio = null;
+    };
+    if (timeoutMs > 0) activeNpcFallbackTimer = window.setTimeout(fail, timeoutMs);
+    try {
+        audio.play()?.catch(fail);
+    } catch {
+        fail();
+    }
+}
+
+function speakNpcSpanish(text, npc, requestId = null) {
+    const phrase = String(text || '').trim();
+    if (!phrase || muted) return;
+    if (requestId === null) requestId = ++npcSpeechRequestId;
+    if (requestId !== npcSpeechRequestId) return;
+
+    const preset = NPC_AVATAR_PRESETS[npc?.npcId] || {};
+    const isInes = isInesCharacter(npc);
+    const gender = isInes ? 'female' : npc?.voiceGender || npc?.quest?.voiceGender || preset.gender || voiceGenderFromName(npc?.quest?.npc) || 'female';
+    const identity = isInes ? INES_VOICE_ID : String(npc?.npcId || npc?.quest?.id || npc?.quest?.npc || 'neighbor');
+
+    window.clearTimeout(activeNpcFallbackTimer);
+    activeNpcFallbackTimer = 0;
+    window.speechSynthesis?.cancel();
+    if (activeNpcAudio) {
+        activeNpcAudio.pause();
+        activeNpcAudio.currentTime = 0;
+        activeNpcAudio = null;
+    }
+
+    const warnIfUnavailable = () => {
+        if (requestId === npcSpeechRequestId && !npcVoiceWarnings.has(identity)) {
+            npcVoiceWarnings.add(identity);
+            toast(`No se pudo iniciar el audio de ${npc?.quest?.npc || 'este vecino'} en el navegador.`);
+        }
+    };
+    const started = speakNpcSpanishLocally(phrase, npc, gender, identity, warnIfUnavailable, () => {
+        if (requestId === npcSpeechRequestId) {
+            window.clearTimeout(activeNpcFallbackTimer);
+            activeNpcFallbackTimer = 0;
+        }
+    });
+    if (!started) warnIfUnavailable();
+}
+
 
 function playNpcAudio(audio, requestId, onFailure, timeoutMs = 3500) {
     if (requestId !== npcSpeechRequestId) return;
