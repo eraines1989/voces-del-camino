@@ -1571,7 +1571,7 @@ function speakNpcSpanish(text, npc, requestId = null) {
     // Prefer the explicitly gendered Spanish voice pool; only use browser voices
     // after every streamed option fails, and then only if its name matches gender.
     startStreamedVoice();
-}
+
 
 // ---------- UI helpers ----------
 function line(pair) {
