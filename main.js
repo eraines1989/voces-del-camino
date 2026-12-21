@@ -571,8 +571,8 @@ function buildPlaza() {
 // ---------- Character model and NPCs ----------
 const modelLoader = new GLTFLoader();
 const npcModels = new Map();
-const femalePlayerGltfPromise = modelLoader.loadAsync('assets/models/intro-explorer-protagonist.glb');
-const malePlayerGltfPromise = modelLoader.loadAsync('assets/models/male-player-adventure-explorer.glb');
+const femalePlayerGltfPromise = modelLoader.loadAsync('assets/models/intro-explorer-protagonist.glb').catch(() => null);
+const malePlayerGltfPromise = modelLoader.loadAsync('assets/models/male-player-adventure-explorer.glb').catch(() => null);
 await Promise.all([
     femalePlayerGltfPromise,
     malePlayerGltfPromise,
@@ -601,7 +601,7 @@ let selectedAvatar = {
 function getPlayerGltf(settings = selectedAvatar) {
     return settings.gender === 'female' ? femalePlayerGltf : malePlayerGltf;
 }
-let previewAvatar = createAvatarModel(getPlayerGltf(selectedAvatar).scene, selectedAvatar);
+let previewAvatar = createAvatarModel(getPlayerGltf(selectedAvatar)?.scene, selectedAvatar);
 scene.add(previewAvatar);
 const previewStage = new THREE.Mesh(
     new THREE.CylinderGeometry(0.72, 0.84, 0.12, 12),
@@ -1293,7 +1293,7 @@ async function startGame() {
             camera,
             canvas: renderer.domElement,
             model: previewAvatar,
-            animations: getPlayerGltf(selectedAvatar).animations,
+            animations: getPlayerGltf(selectedAvatar)?.animations || [],
             feet: [0, 0.1, 4],
             height: 1.75 * (selectedAvatar.heightScale || 1),
             view: 'third',
