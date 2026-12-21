@@ -1330,7 +1330,7 @@ async function startGame() {
         $('customIntro').textContent = 'No se pudo cargar la plaza. Comprueba la conexión e inténtalo de nuevo.';
     }
 }
-
+startGame();
 // ---------- Audio ----------
 const music = new Audio('assets/audio/plaza-music.mp3');
 music.loop = true;
